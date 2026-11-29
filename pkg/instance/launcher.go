@@ -80,6 +80,27 @@ func launch(ctx context.Context, inst *Instance, extraGameArgs []string) error {
 		return fmt.Errorf("failed to parse version.json: %w", err)
 	}
 
+	// Minecraft2Shell is a native FreeType bug. Mojang fixed 26.3 and 26.1/26.2
+	// by replacing lwjgl-freetype in the version metadata, but existing Aether
+	// profiles keep their saved version.json. Refresh it before building the
+	// classpath so the new native is what actually launches.
+	refreshCtx, cancelRefresh := context.WithTimeout(ctx, 2*time.Minute)
+	security, securityErr := mojang.RefreshFreeTypeLibraries(refreshCtx, instanceDir, &versionInfo)
+	cancelRefresh()
+	if securityErr != nil {
+		launchLogf("WARNING: FreeType security refresh failed: %v", securityErr)
+		runtime.EventsEmit(ctx, "instance:log", "Security warning: could not verify or update the FreeType library — "+securityErr.Error())
+	} else if security.Updated {
+		msg := fmt.Sprintf("Updated lwjgl-freetype from %s to %s for Minecraft2Shell protection.", security.From, security.To)
+		launchLogf("%s", msg)
+		runtime.EventsEmit(ctx, "instance:log", msg)
+	}
+	if security.Status.Vulnerable {
+		msg := fmt.Sprintf("Security warning: Minecraft %s uses lwjgl-freetype %s, which is affected by Minecraft2Shell. Avoid resource packs from untrusted servers until Mojang ships a fixed build.", inst.Version, security.Status.Version)
+		launchLogf("WARNING: %s", msg)
+		runtime.EventsEmit(ctx, "instance:log", msg)
+	}
+
 	// Determine the required Java version for this Minecraft version.
 	requiredJava := java.RequiredJavaVersion(inst.Version)
 	if versionInfo.JavaVersion.MajorVersion > 0 {

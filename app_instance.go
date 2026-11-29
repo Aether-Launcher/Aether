@@ -3,8 +3,12 @@
 package main
 
 import (
+	"context"
+	"encoding/json"
 	"fmt"
+	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 
@@ -77,6 +81,83 @@ func (a *App) LaunchInstance(id string) error {
 		return fmt.Errorf("instance not found: %s", id)
 	}
 	return instance.Launch(a.ctx, target)
+}
+
+// GetInstanceSecurityStatus reports whether the instance's saved version
+// metadata references a known-vulnerable lwjgl-freetype build.
+func (a *App) GetInstanceSecurityStatus(id string) (map[string]interface{}, error) {
+	target := findInstanceByID(id)
+	if target == nil {
+		return nil, fmt.Errorf("instance not found: %s", id)
+	}
+
+	info, err := readInstanceVersionInfo(target.ID)
+	if err != nil {
+		return nil, err
+	}
+
+	status := mojang.GetFreeTypeStatus(info)
+	return map[string]interface{}{
+		"minecraftVersion": target.Version,
+		"library":          status.Library,
+		"version":          status.Version,
+		"vulnerable":       status.Vulnerable,
+		"fixed":            status.Fixed,
+	}, nil
+}
+
+// RepairInstance refreshes the instance's saved version metadata and downloads
+// a fixed lwjgl-freetype build when Mojang has published one. It is safe to
+// call for instances that are already up to date.
+func (a *App) RepairInstance(id string) (string, error) {
+	target := findInstanceByID(id)
+	if target == nil {
+		return "", fmt.Errorf("instance not found: %s", id)
+	}
+
+	info, err := readInstanceVersionInfo(target.ID)
+	if err != nil {
+		return "", err
+	}
+
+	instanceDir := filepath.Join(fs.GetDataDir(), "instances", target.ID)
+	ctx, cancel := context.WithTimeout(a.ctx, 60*time.Second)
+	defer cancel()
+
+	result, err := mojang.RefreshFreeTypeLibraries(ctx, instanceDir, info)
+	if err != nil {
+		return "", err
+	}
+	if result.Updated {
+		return fmt.Sprintf("Updated lwjgl-freetype from %s to %s.", result.From, result.To), nil
+	}
+	if result.Status.Vulnerable {
+		return "", fmt.Errorf("Mojang's official metadata for Minecraft %s still uses the vulnerable lwjgl-freetype %s; no fixed build is available yet", target.Version, result.Status.Version)
+	}
+	return "Libraries are already up to date.", nil
+}
+
+func findInstanceByID(id string) *instance.Instance {
+	instances := instance.GetInstances()
+	for i := range instances {
+		if instances[i].ID == id {
+			return &instances[i]
+		}
+	}
+	return nil
+}
+
+func readInstanceVersionInfo(id string) (*mojang.VersionInfo, error) {
+	versionPath := filepath.Join(fs.GetDataDir(), "instances", id, "version.json")
+	data, err := os.ReadFile(versionPath)
+	if err != nil {
+		return nil, fmt.Errorf("version.json not found - is the instance installed? %w", err)
+	}
+	var info mojang.VersionInfo
+	if err := json.Unmarshal(data, &info); err != nil {
+		return nil, fmt.Errorf("failed to parse version.json: %w", err)
+	}
+	return &info, nil
 }
 
 // ListInstanceWorlds returns the singleplayer worlds of an instance.

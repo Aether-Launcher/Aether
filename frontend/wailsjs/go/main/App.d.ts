@@ -52,6 +52,8 @@ export function GetInstanceIcon(arg1:string):Promise<string>;
 
 export function GetInstanceIcons():Promise<Record<string, string>>;
 
+export function GetInstanceSecurityStatus(arg1:string):Promise<Record<string, any>>;
+
 export function GetInstances():Promise<Array<instance.Instance>>;
 
 export function GetJavaStatus():Promise<Array<main.JavaRuntimeStatus>>;
@@ -101,6 +103,8 @@ export function ReloadExtensions():Promise<void>;
 export function RemoveAccount(arg1:string):Promise<void>;
 
 export function RemoveInstanceIcon(arg1:string):Promise<void>;
+
+export function RepairInstance(arg1:string):Promise<string>;
 
 export function ResolveExtensionConfirmation(arg1:string,arg2:boolean):Promise<void>;
 

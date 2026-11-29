@@ -1,6 +1,7 @@
 package mojang
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -278,7 +279,17 @@ func GetVersionManifest() (*VersionManifest, error) {
 
 // GetVersionManifestRaw fetches the master manifest without cache (for immediate fresh reads)
 func GetVersionManifestRaw() (*VersionManifest, error) {
-	resp, err := manifestClient.Get(versionManifestURL)
+	return GetVersionManifestRawContext(context.Background())
+}
+
+// GetVersionManifestRawContext is GetVersionManifestRaw with caller-controlled
+// cancellation, so a launch-time security check can fail quickly when offline.
+func GetVersionManifestRawContext(ctx context.Context) (*VersionManifest, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, versionManifestURL, nil)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := manifestClient.Do(req)
 	if err != nil {
 		return nil, err
 	}
@@ -301,7 +312,31 @@ func GetVersionInfo(versionID string) (*VersionInfo, error) {
 	if err != nil {
 		return nil, err
 	}
+	return getVersionInfoFromManifest(manifest, versionID)
+}
 
+// GetVersionInfoFresh bypasses the short-lived master-manifest cache. Use this
+// when a security update must be resolved immediately (for example, after
+// Mojang replaces a vulnerable native library in the version metadata).
+func GetVersionInfoFresh(versionID string) (*VersionInfo, error) {
+	return GetVersionInfoFreshContext(context.Background(), versionID)
+}
+
+// GetVersionInfoFreshContext is GetVersionInfoFresh with caller-controlled
+// cancellation.
+func GetVersionInfoFreshContext(ctx context.Context, versionID string) (*VersionInfo, error) {
+	manifest, err := GetVersionManifestRawContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return getVersionInfoFromManifestContext(ctx, manifest, versionID)
+}
+
+func getVersionInfoFromManifest(manifest *VersionManifest, versionID string) (*VersionInfo, error) {
+	return getVersionInfoFromManifestContext(context.Background(), manifest, versionID)
+}
+
+func getVersionInfoFromManifestContext(ctx context.Context, manifest *VersionManifest, versionID string) (*VersionInfo, error) {
 	var targetURL string
 	for _, v := range manifest.Versions {
 		if v.ID == versionID {
@@ -314,11 +349,19 @@ func GetVersionInfo(versionID string) (*VersionInfo, error) {
 		return nil, fmt.Errorf("version %s not found in manifest", versionID)
 	}
 
-	resp, err := http.Get(targetURL)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, targetURL, nil)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := manifestClient.Do(req)
 	if err != nil {
 		return nil, err
 	}
 	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("version %s metadata request failed with status %d", versionID, resp.StatusCode)
+	}
 
 	var info VersionInfo
 	if err := json.NewDecoder(resp.Body).Decode(&info); err != nil {

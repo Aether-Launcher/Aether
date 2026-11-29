@@ -1,6 +1,6 @@
 <script lang="ts">
   import { createEventDispatcher, onMount } from 'svelte';
-  import { GetInstances, UpdateInstance, DeleteInstance, LaunchInstance, OpenInstanceFolder, PickInstanceIcon, RemoveInstanceIcon, GetInstanceIcon } from '../../wailsjs/go/main/App.js';
+  import { GetInstances, UpdateInstance, DeleteInstance, LaunchInstance, OpenInstanceFolder, PickInstanceIcon, RemoveInstanceIcon, GetInstanceIcon, GetInstanceSecurityStatus, RepairInstance } from '../../wailsjs/go/main/App.js';
   import Dropdown from '../components/Dropdown.svelte';
   import ConfirmDialog from '../lib/components/ConfirmDialog.svelte';
 
@@ -39,6 +39,9 @@
 
   let iconDataUrl = '';
   let pickingIcon = false;
+  let securityStatus: any = null;
+  let repairing = false;
+  let repairMessage = '';
 
   async function loadInstance() {
     const all = await GetInstances();
@@ -51,6 +54,25 @@
       } catch {
         iconDataUrl = '';
       }
+      try {
+        securityStatus = await GetInstanceSecurityStatus(instance.id);
+      } catch {
+        securityStatus = null;
+      }
+    }
+  }
+
+  async function repairLibraries() {
+    if (!instance || repairing) return;
+    repairing = true;
+    repairMessage = '';
+    try {
+      repairMessage = await RepairInstance(instance.id);
+      securityStatus = await GetInstanceSecurityStatus(instance.id);
+    } catch (e: any) {
+      repairMessage = e?.message || String(e);
+    } finally {
+      repairing = false;
     }
   }
 
@@ -171,6 +193,30 @@
       </div>
     </div>
 
+    {#if securityStatus?.vulnerable}
+      <div class="security-banner">
+        <div>
+          <strong>Minecraft2Shell security warning</strong>
+          <p>
+            This instance uses <code>lwjgl-freetype {securityStatus.version}</code>, which is
+            affected by the Minecraft2Shell font vulnerability. Update the libraries if Mojang
+            has published a fix; until then, avoid resource packs from untrusted servers.
+          </p>
+        </div>
+        <button class="btn btn-primary" on:click={repairLibraries} disabled={repairing}>
+          {repairing ? 'Updating…' : 'Update Libraries'}
+        </button>
+      </div>
+    {:else if securityStatus?.fixed}
+      <div class="security-ok">
+        FreeType security: <code>{securityStatus.version}</code> — fixed.
+      </div>
+    {/if}
+
+    {#if repairMessage}
+      <div class="security-result">{repairMessage}</div>
+    {/if}
+
     <div class="settings-card card">
       <h2>Instance Settings</h2>
       
@@ -276,6 +322,52 @@
 
   .last-played {
     color: var(--text-secondary);
+  }
+
+  .security-banner {
+    max-width: 600px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacing-lg);
+    padding: var(--spacing-lg);
+    margin-bottom: var(--spacing-lg);
+    border: 1px solid rgba(255, 170, 0, 0.35);
+    background: rgba(255, 170, 0, 0.08);
+    border-radius: var(--border-radius);
+  }
+
+  .security-banner strong {
+    display: block;
+    margin-bottom: 6px;
+    color: var(--text-primary);
+  }
+
+  .security-banner p {
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: 13px;
+    line-height: 1.5;
+  }
+
+  .security-banner code,
+  .security-ok code {
+    font-size: 12px;
+    color: var(--text-primary);
+  }
+
+  .security-ok {
+    max-width: 600px;
+    margin-bottom: var(--spacing-lg);
+    color: var(--text-secondary);
+    font-size: 13px;
+  }
+
+  .security-result {
+    max-width: 600px;
+    margin-bottom: var(--spacing-lg);
+    color: var(--text-secondary);
+    font-size: 13px;
   }
 
   .settings-card {

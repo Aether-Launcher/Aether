@@ -86,6 +86,10 @@ export function GetInstanceIcons() {
   return window['go']['main']['App']['GetInstanceIcons']();
 }
 
+export function GetInstanceSecurityStatus(arg1) {
+  return window['go']['main']['App']['GetInstanceSecurityStatus'](arg1);
+}
+
 export function GetInstances() {
   return window['go']['main']['App']['GetInstances']();
 }
@@ -184,6 +188,10 @@ export function RemoveAccount(arg1) {
 
 export function RemoveInstanceIcon(arg1) {
   return window['go']['main']['App']['RemoveInstanceIcon'](arg1);
+}
+
+export function RepairInstance(arg1) {
+  return window['go']['main']['App']['RepairInstance'](arg1);
 }
 
 export function ResolveExtensionConfirmation(arg1, arg2) {
