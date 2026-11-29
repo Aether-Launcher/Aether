@@ -61,11 +61,10 @@ func extractJar(jarPath, destDir string) error {
 
 		destPath := filepath.Join(destDir, filepath.Base(f.Name))
 
-		// Skip if already extracted
-		if _, err := os.Stat(destPath); err == nil {
-			continue
-		}
-
+		// Always overwrite. Reusing an old native library after the version
+		// metadata changes can leave the process running a vulnerable native
+		// (for example, an outdated FreeType DLL) even though the JAR on disk
+		// was updated.
 		src, err := f.Open()
 		if err != nil {
 			return err

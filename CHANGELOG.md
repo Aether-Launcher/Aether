@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Global State Management**: Implemented `gameStore.ts` to preserve launch status and game console logs when navigating between pages.
 - **Checksum Verification**: Added SHA1 checksum validation to `netutil.DownloadFile` to prevent partial or corrupted downloads from crashing instance launches.
 - **Log4j XML Parsing**: The game console now parses raw Log4j XML output into clean, readable text (#14).
+- **Minecraft2Shell Protection**: Aether refreshes `lwjgl-freetype` from the official version metadata before launch when Mojang has published a fixed build, re-extracts the native libraries, and warns for versions that still use a vulnerable FreeType build. Instance Details also shows a security banner with an **Update Libraries** action.
 
 ### Changed
 - **macOS Titlebars**: Updated Wails configuration to use native macOS titlebar and traffic-light controls.
