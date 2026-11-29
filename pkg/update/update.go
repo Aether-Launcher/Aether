@@ -265,13 +265,61 @@ func applyWindows(ctx context.Context, info *Info, downloadedPath string) error 
 		return fmt.Errorf("in-place update failed and the installer could not be downloaded: %w", err)
 	}
 
-	// NSIS silent install: /S. The installer relaunches nothing itself, so
-	// re-run the app afterwards.
-	cmd := exec.Command(installerPath, "/S")
-	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("silent installer failed: %w", err)
+	// The installer is manifested as administrator, so a non-elevated
+	// process cannot start it directly (Windows returns
+	// ERROR_ELEVATION_REQUIRED). It also cannot replace Aether.exe while this
+	// process is still running. Hand both problems to a detached helper that
+	// waits for us to exit, elevates the installer, and relaunches Aether
+	// when the install finishes.
+	if err := launchElevatedInstaller(installerPath, exePath); err != nil {
+		return fmt.Errorf("in-place update failed and the installer could not be launched (run %q manually): %w", installerPath, err)
 	}
-	return relaunch(exePath)
+	os.Exit(0)
+	return nil
+}
+
+// launchElevatedInstaller starts a detached PowerShell helper that waits for
+// the current process to exit, runs the NSIS installer with elevation, and
+// relaunches the app.
+func launchElevatedInstaller(installerPath, exePath string) error {
+	cmd := exec.Command(
+		"powershell.exe",
+		"-NoProfile",
+		"-NonInteractive",
+		"-WindowStyle", "Hidden",
+		"-ExecutionPolicy", "Bypass",
+		"-Command", elevatedInstallerScript(os.Getpid(), installerPath, exePath),
+	)
+	cmd.SysProcAttr = detachedSysProcAttr()
+	if err := cmd.Start(); err != nil {
+		return fmt.Errorf("cannot start the update helper: %w", err)
+	}
+	return nil
+}
+
+// elevatedInstallerScript builds the PowerShell script used by
+// launchElevatedInstaller. Paths are single-quoted with PowerShell escaping so
+// spaces and apostrophes in install locations are safe.
+func elevatedInstallerScript(pid int, installerPath, exePath string) string {
+	installer := psQuote(installerPath)
+	exe := psQuote(exePath)
+	return fmt.Sprintf(`$target = Get-Process -Id %d -ErrorAction SilentlyContinue
+if ($target) {
+    $target.WaitForExit()
+    Start-Sleep -Milliseconds 500
+}
+try {
+    Start-Process -FilePath %s -ArgumentList '/S' -Verb RunAs -Wait -ErrorAction Stop
+} catch {
+    Start-Process -FilePath %s
+    exit 1
+}
+Start-Process -FilePath %s
+`, pid, installer, exe, exe)
+}
+
+func psQuote(s string) string {
+	return "'" + strings.ReplaceAll(s, "'", "''") + "'"
 }
 
 // replaceFile replaces target with replacement. On Unix this is a single
