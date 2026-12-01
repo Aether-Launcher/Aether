@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -47,6 +48,31 @@ func TestVerifyAppImagePayload(t *testing.T) {
 	}
 	if err := verifyAppImagePayload(empty); err == nil {
 		t.Fatal("empty payload must be rejected")
+	}
+}
+
+func TestElevatedInstallerScript(t *testing.T) {
+	script := elevatedInstallerScript(4321, `C:\Temp\Aether installer.exe`, `C:\Program Files\Aether\Aether.exe`)
+
+	for _, want := range []string{
+		"Get-Process -Id 4321",
+		"WaitForExit()",
+		"Start-Process -FilePath 'C:\\Temp\\Aether installer.exe'",
+		"-ArgumentList '/S'",
+		"-Verb RunAs",
+		"Start-Process -FilePath 'C:\\Program Files\\Aether\\Aether.exe'",
+	} {
+		if !strings.Contains(script, want) {
+			t.Fatalf("script is missing %q:\n%s", want, script)
+		}
+	}
+}
+
+func TestPSQuote(t *testing.T) {
+	got := psQuote(`C:\Users\O'Brien\Aether's Files\Aether.exe`)
+	want := `'C:\Users\O''Brien\Aether''s Files\Aether.exe'`
+	if got != want {
+		t.Fatalf("psQuote() = %q, want %q", got, want)
 	}
 }
 

@@ -28,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Modrinth Extension (Registry)**: Modrinth extension now correctly filters compatible instances based on mod loaders and auto-selects the appropriate mod version (#12).
 - **Instance Details**: Show the actual mod loader (Fabric, Forge, NeoForge, Quilt) instead of always showing Vanilla for non-Fabric instances.
 - **Offline Modded Launch**: Reuse cached mod-loader metadata when the network is unavailable, so Fabric, Forge, NeoForge, and Quilt instances can launch offline after one successful online launch.
+- **Windows Updater**: Machine-wide installs under `Program Files` now update correctly. When an in-place swap is not permitted, Aether waits for itself to exit, runs the installer with elevation, and restarts afterwards instead of failing with "The requested operation requires elevation".
 - **CI**: Replaced the retired `macos-14` runner with `macos-15` so macOS arm64 builds and automated releases can run.
 
 ## [v1.0.0-beta.19] - 2026-09-29
